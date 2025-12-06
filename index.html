@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Timezone Converter</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font family -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        :root {
+            font-family: 'Inter', sans-serif;
+            /* Default to light mode variables */
+            --bg-primary: #f8fafc; /* slate-50 */
+            --bg-secondary: #ffffff;
+            --text-color: #0f172a; /* slate-900 */
+            --accent-color: #4f46e5; /* indigo-600 */
+        }
+        .dark {
+            --bg-primary: #1e293b; /* slate-800 */
+            --bg-secondary: #0f172a; /* slate-900 */
+            --text-color: #f8fafc; /* slate-50 */
+            --accent-color: #a5b4fc; /* indigo-300 */
+        }
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-color);
+            transition: background-color 0.3s, color 0.3s;
+        }
+        .card {
+            background-color: var(--bg-secondary);
+            border: 1px solid var(--accent-color);
+            transition: all 0.3s;
+        }
+        /* Custom scrollbar for converter area */
+        #converter-clocks::-webkit-scrollbar {
+            height: 6px;
+        }
+        #converter-clocks::-webkit-scrollbar-thumb {
+            background: var(--accent-color);
+            border-radius: 10px;
+        }
+        /* Style for the select element options (necessary for dark mode consistency) */
+        #timezoneSelect option, #timezoneSelect optgroup {
+            background-color: var(--bg-secondary);
+            color: var(--text-color);
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8 flex justify-center">
+
+    <main id="app" class="w-full max-w-4xl">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl sm:text-5xl font-extrabold text-indigo-500 mb-2">Global Time Sync</h1>
+            <p class="text-lg font-medium opacity-80">Real-time clocks & simple timezone conversion.</p>
+        </header>
+
+        <!-- Dark Mode Toggle -->
+        <div class="flex justify-end mb-6">
+            <button id="themeToggle" class="p-2 rounded-full shadow-lg transition-all duration-300 hover:scale-[1.02] active:scale-95 text-xl" style="background-color: var(--accent-color); color: var(--bg-secondary);">
+                <!-- Icon will be set by JS -->
+                <span id="toggleIcon">☀️</span>
+            </button>
+        </div>
+
+        <!-- Real-Time Clocks Section -->
+        <section class="mb-10 p-4 card rounded-xl shadow-2xl">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2" style="border-color: var(--accent-color);">Live Clocks</h2>
+            <div id="liveClocks" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Clocks will be injected here -->
+            </div>
+            <p id="localTimeDisplay" class="text-xl mt-4 font-semibold text-center opacity-80"></p>
+        </section>
+
+        <!-- Time Converter Section -->
+        <section class="p-4 card rounded-xl shadow-2xl">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2" style="border-color: var(--accent-color);">Time Converter</h2>
+
+            <!-- Local Time Input -->
+            <div class="flex flex-col sm:flex-row items-center gap-4 mb-6">
+                <label for="localTimeInput" class="font-medium whitespace-nowrap text-lg">
+                    If it is... <span id="currentLocalHour" class="font-bold text-indigo-500"></span>
+                    <span id="currentLocalMeridiem" class="font-bold text-indigo-500"></span> here:
+                </label>
+                <input type="range" id="localTimeInput" min="0" max="23" step="1" value="0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer range-lg" style="accent-color: var(--accent-color);">
+            </div>
+
+            <!-- Converted Times Display -->
+            <div id="converterClocks" class="flex flex-row overflow-x-auto gap-4 p-2 custom-scroll">
+                <!-- Converted times will be injected here -->
+            </div>
+        </section>
+
+        <!-- Timezone Management -->
+        <section class="mt-8 p-4 card rounded-xl shadow-2xl">
+            <h2 class="text-xl font-bold mb-4 border-b pb-2" style="border-color: var(--accent-color);">Manage Timezones</h2>
+            <div class="flex flex-col sm:flex-row gap-4 items-center">
+                <select id="timezoneSelect" class="p-2 border rounded-lg w-full sm:w-1/2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-gray-300 dark:bg-slate-700">
+                    <!-- Options will be populated by JS -->
+                </select>
+                <button id="addTimezoneBtn" class="w-full sm:w-auto px-4 py-2 font-semibold rounded-lg shadow-md transition-colors duration-200 active:scale-95" style="background-color: var(--accent-color); color: var(--bg-secondary);">
+                    Add Timezone
+                </button>
+            </div>
+            <div id="managementList" class="mt-4 flex flex-wrap gap-2">
+                <!-- Timezones to remove will be listed here -->
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // --- Configuration & State ---
+        let currentZones = [
+            'America/Los_Angeles',
+            'Europe/London',
+            'Asia/Tokyo',
+            'Australia/Sydney',
+            'Asia/Kolkata' 
+        ];
+        const allTimezones = Intl.supportedValuesOf('timeZone');
+
+        // References to DOM elements
+        const liveClocksDiv = document.getElementById('liveClocks');
+        const localTimeDisplay = document.getElementById('localTimeDisplay');
+        const timezoneSelect = document.getElementById('timezoneSelect');
+        const addTimezoneBtn = document.getElementById('addTimezoneBtn');
+        const managementList = document.getElementById('managementList');
+        const localTimeInput = document.getElementById('localTimeInput');
+        const converterClocksDiv = document.getElementById('converterClocks');
+        const currentLocalHourSpan = document.getElementById('currentLocalHour');
+        const currentLocalMeridiemSpan = document.getElementById('currentLocalMeridiem');
+        const themeToggle = document.getElementById('themeToggle');
+        const toggleIcon = document.getElementById('toggleIcon');
+
+
+        // --- Utility Functions ---
+
+        /**
+         * Converts an IANA timezone string (e.g., 'America/Los_Angeles') to a readable city/region name.
+         * @param {string} ianaZone The IANA timezone string.
+         * @returns {string} The formatted name.
+         */
+        function formatZoneName(ianaZone) {
+            const parts = ianaZone.split('/');
+            // If it's a multi-part name, return the last part (city) and replace underscores
+            if (parts.length > 1) {
+                return parts[parts.length - 1].replace(/_/g, ' ');
+            }
+            return ianaZone.replace(/_/g, ' ');
+        }
+        
+        /**
+         * Categorizes an IANA timezone string into a major region.
+         * @param {string} zone The IANA timezone string.
+         * @returns {string} The category name.
+         */
+        function getZoneCategory(zone) {
+            if (zone.startsWith('Africa/')) return 'Africa';
+            if (zone.startsWith('America/')) return 'Americas';
+            if (zone.startsWith('Antarctica/')) return 'Antarctica';
+            if (zone.startsWith('Asia/')) return 'Asia';
+            if (zone.startsWith('Atlantic/')) return 'Atlantic';
+            if (zone.startsWith('Australia/')) return 'Australia';
+            if (zone.startsWith('Europe/')) return 'Europe';
+            if (zone.startsWith('Indian/')) return 'Indian Ocean';
+            if (zone.startsWith('Pacific/')) return 'Pacific';
+            if (zone.startsWith('Etc/')) return 'Other (GMT/UTC)';
+            return 'Other';
+        }
+
+        /**
+         * Saves the current timezone list to localStorage.
+         */
+        function saveTimezones() {
+            try {
+                localStorage.setItem('globalTimezones', JSON.stringify(currentZones));
+            } catch (error) {
+                console.error("Could not save timezones:", error);
+            }
+        }
+
+        /**
+         * Loads the timezone list from localStorage or uses the default list.
+         */
+        function loadTimezones() {
+            try {
+                const savedZones = localStorage.getItem('globalTimezones');
+                if (savedZones) {
+                    currentZones = JSON.parse(savedZones).filter(zone => allTimezones.includes(zone));
+                    if (currentZones.length === 0) {
+                        currentZones = [
+                            'America/Los_Angeles',
+                            'Europe/London'
+                        ];
+                    }
+                }
+            } catch (error) {
+                console.error("Could not load timezones:", error);
+            }
+        }
+
+        // --- Live Clock Renderer ---
+
+        /**
+         * Renders the live clocks for all currentZones.
+         */
+        function renderLiveClocks() {
+            const now = new Date();
+            liveClocksDiv.innerHTML = '';
+
+            // Display local time separately
+            const localOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true };
+            const localTimeStr = now.toLocaleTimeString(undefined, localOptions);
+            const localZoneName = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            localTimeDisplay.textContent = `Your Local Time (${formatZoneName(localZoneName)}): ${localTimeStr}`;
+
+
+            currentZones.forEach(zone => {
+                const options = {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    hour12: true,
+                    timeZoneName: 'shortOffset',
+                    timeZone: zone
+                };
+                
+                const timeStr = now.toLocaleTimeString('en-US', options);
+                
+                // Simple day/night indicator based on local time (basic visual cue)
+                const isDay = now.getHours() >= 6 && now.getHours() < 20;
+                const icon = isDay ? '🌞' : '🌙';
+
+                const html = `
+                    <div class="p-4 rounded-lg shadow-md flex flex-col items-start bg-gray-50 dark:bg-slate-700 transition-colors duration-200">
+                        <div class="text-xl font-bold flex items-center mb-1 text-indigo-600 dark:text-indigo-400">
+                            ${icon} ${formatZoneName(zone)}
+                        </div>
+                        <div class="text-3xl font-extrabold text-gray-900 dark:text-gray-50">${timeStr.split(' ')[0]}</div>
+                        <div class="text-lg font-semibold text-gray-600 dark:text-gray-300">${timeStr.split(' ')[1]} ${timeStr.split(' ')[2] || ''}</div>
+                    </div>
+                `;
+                liveClocksDiv.innerHTML += html;
+            });
+        }
+
+        // --- Time Converter Logic ---
+
+        /**
+         * Updates the converter section based on the localTimeInput slider.
+         */
+        function updateTimeConverter() {
+            const selectedHour = parseInt(localTimeInput.value, 10);
+            const now = new Date();
+            
+            // 1. Create a reference Date object for the selected local time
+            const referenceDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), selectedHour, 0, 0);
+
+            // 2. Update the local hour display
+            const localHourOptions = { hour: 'numeric', minute: '2-digit', hour12: true };
+            const localTimeDisplayStr = referenceDate.toLocaleTimeString(undefined, localHourOptions);
+            const [timePart, meridiemPart] = localTimeDisplayStr.split(' ');
+            
+            currentLocalHourSpan.textContent = timePart;
+            currentLocalMeridiemSpan.textContent = meridiemPart;
+
+            // 3. Render the converted clocks
+            converterClocksDiv.innerHTML = '';
+            
+            currentZones.forEach(zone => {
+                // Formatting options for the target timezone
+                const options = {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    hour12: true,
+                    timeZoneName: 'short',
+                    timeZone: zone
+                };
+
+                // The key is to format the LOCAL referenceDate directly with the TARGET timezone
+                const convertedTimeStr = referenceDate.toLocaleTimeString('en-US', options);
+                const convertedHour = convertedTimeStr.split(' ')[0];
+                const convertedMeridiem = convertedTimeStr.split(' ')[1];
+                const convertedOffset = convertedTimeStr.split(' ')[2] || '';
+
+                const html = `
+                    <div class="flex-shrink-0 w-40 p-3 rounded-lg shadow-lg border border-indigo-300 dark:border-indigo-700 bg-gray-50 dark:bg-slate-700 transition-colors duration-200">
+                        <div class="text-sm font-medium opacity-80">${formatZoneName(zone)}</div>
+                        <div class="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">
+                            ${convertedHour}
+                        </div>
+                        <div class="text-md font-semibold text-gray-700 dark:text-gray-300">
+                            ${convertedMeridiem} <span class="text-xs font-normal opacity-70 ml-1">${convertedOffset}</span>
+                        </div>
+                    </div>
+                `;
+                converterClocksDiv.innerHTML += html;
+            });
+        }
+
+        // --- Timezone Management Functions ---
+
+        /**
+         * Populates the dropdown with available timezones, grouped by continent.
+         */
+        function populateTimezoneSelect() {
+            // Filter out timezones already in use
+            const availableZones = allTimezones.filter(zone => !currentZones.includes(zone)).sort();
+            
+            // Group timezones by category
+            const groupedZones = availableZones.reduce((acc, zone) => {
+                const category = getZoneCategory(zone);
+                if (!acc[category]) {
+                    acc[category] = [];
+                }
+                acc[category].push(zone);
+                return acc;
+            }, {});
+
+            timezoneSelect.innerHTML = '<option value="" disabled selected>Select a timezone...</option>';
+
+            // Render groups
+            Object.keys(groupedZones).sort().forEach(category => {
+                const optgroup = document.createElement('optgroup');
+                optgroup.label = category;
+
+                groupedZones[category].forEach(zone => {
+                    const option = document.createElement('option');
+                    option.value = zone;
+                    // Format for display: City/Region (Offset Name)
+                    try {
+                        const offsetName = new Date().toLocaleTimeString('en-us', { timeZoneName:'short', timeZone: zone }).split(' ').pop();
+                        option.textContent = `${formatZoneName(zone)} (${offsetName})`;
+                    } catch (e) {
+                        option.textContent = `${formatZoneName(zone)}`;
+                    }
+                    optgroup.appendChild(option);
+                });
+
+                timezoneSelect.appendChild(optgroup);
+            });
+        }
+
+        /**
+         * Renders the list of currently tracked timezones for removal.
+         */
+        function renderManagementList() {
+            managementList.innerHTML = '';
+            currentZones.forEach(zone => {
+                const button = document.createElement('button');
+                button.textContent = `${formatZoneName(zone)} (x)`;
+                button.className = 'px-3 py-1 bg-red-500 text-white text-sm rounded-full shadow-md hover:bg-red-600 transition-colors duration-200 active:scale-95';
+                button.onclick = () => removeTimezone(zone);
+                managementList.appendChild(button);
+            });
+        }
+
+        /**
+         * Adds a selected timezone to the tracked list.
+         */
+        function addTimezone() {
+            const selectedZone = timezoneSelect.value;
+            if (selectedZone && !currentZones.includes(selectedZone)) {
+                currentZones.push(selectedZone);
+                saveTimezones();
+                initializeApp(); // Re-initialize to update all views
+            } else if (currentZones.includes(selectedZone)) {
+                console.log("Timezone already added.");
+            }
+        }
+
+        /**
+         * Removes a timezone from the tracked list.
+         * @param {string} zoneToRemove The IANA timezone string to remove.
+         */
+        function removeTimezone(zoneToRemove) {
+            if (currentZones.length > 1) {
+                currentZones = currentZones.filter(zone => zone !== zoneToRemove);
+                saveTimezones();
+                initializeApp(); // Re-initialize to update all views
+            } else {
+                console.error("Cannot remove the last timezone.");
+                // Provide visual feedback instead of an alert
+                const errorDiv = document.createElement('div');
+                errorDiv.textContent = "You must track at least one timezone!";
+                errorDiv.className = 'text-red-500 mt-2 font-semibold transition-opacity duration-300';
+                managementList.appendChild(errorDiv);
+                setTimeout(() => errorDiv.remove(), 3000);
+            }
+        }
+
+
+        // --- Theme Toggle Logic ---
+
+        function initTheme() {
+            // Check for saved theme preference in localStorage
+            let isDark = localStorage.getItem('theme') === 'dark';
+            if (isDark) {
+                document.documentElement.classList.add('dark');
+                toggleIcon.textContent = '🌙'; // Moon icon for dark mode
+            } else {
+                document.documentElement.classList.remove('dark');
+                toggleIcon.textContent = '☀️'; // Sun icon for light mode
+            }
+        }
+
+        function toggleTheme() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            if (isDark) {
+                localStorage.setItem('theme', 'dark');
+                toggleIcon.textContent = '🌙';
+            } else {
+                localStorage.setItem('theme', 'light');
+                toggleIcon.textContent = '☀️';
+            }
+        }
+        
+        // --- Initialization and Event Listeners ---
+
+        /**
+         * The main function to set up the application.
+         */
+        function initializeApp() {
+            // Load saved zones
+            loadTimezones();
+            
+            // Set up live clock updates
+            renderLiveClocks();
+            setInterval(renderLiveClocks, 1000); // Update every second
+
+            // Set the initial value and step for the time converter slider
+            const nowHour = new Date().getHours();
+            localTimeInput.value = nowHour;
+            
+            // Set up the converter logic
+            updateTimeConverter(); // Initial render
+            localTimeInput.addEventListener('input', updateTimeConverter);
+            
+            // Set up timezone management
+            populateTimezoneSelect();
+            renderManagementList();
+            addTimezoneBtn.addEventListener('click', addTimezone);
+        }
+
+        // Run theme initialization on load
+        initTheme();
+        themeToggle.addEventListener('click', toggleTheme);
+
+        // Wait for the window to fully load before starting the app
+        window.onload = initializeApp;
+
+    </script>
+</body>
+</html>
