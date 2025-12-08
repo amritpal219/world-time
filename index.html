@@ -95,12 +95,27 @@
         <!-- Timezone Management -->
         <section class="mt-8 p-4 card rounded-xl shadow-2xl">
             <h2 class="text-xl font-bold mb-4 border-b pb-2" style="border-color: var(--accent-color);">Manage Timezones</h2>
+            
+            <!-- BULK ADD (Search & Add All) -->
+            <div class="flex flex-col sm:flex-row gap-4 mb-4">
+                <input type="text" id="timezoneSearchInput" placeholder="Enter a country/region to bulk add (e.g., India, Canada)" 
+                       class="p-2 border rounded-lg w-full sm:w-3/4 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-gray-300 dark:bg-slate-700 dark:border-slate-600 transition-colors duration-200">
+                <button id="bulkAddTimezoneBtn" class="w-full sm:w-1/4 px-4 py-2 font-semibold rounded-lg shadow-md transition-colors duration-200 active:scale-95" style="background-color: var(--accent-color); color: var(--bg-secondary);">
+                    Bulk Add
+                </button>
+            </div>
+            
+            <div id="bulkMessage" class="text-sm italic text-green-500 mb-2"></div>
+            
+            <div class="text-sm font-semibold mb-2 opacity-80">— OR — Add timezones individually from the list:</div>
+
+
             <div class="flex flex-col sm:flex-row gap-4 items-center">
                 <select id="timezoneSelect" class="p-2 border rounded-lg w-full sm:w-1/2 focus:ring-indigo-500 focus:border-indigo-500 text-gray-800 dark:text-gray-300 dark:bg-slate-700">
                     <!-- Options will be populated by JS -->
                 </select>
                 <button id="addTimezoneBtn" class="w-full sm:w-auto px-4 py-2 font-semibold rounded-lg shadow-md transition-colors duration-200 active:scale-95" style="background-color: var(--accent-color); color: var(--bg-secondary);">
-                    Add Timezone
+                    Add Single Timezone
                 </button>
             </div>
             <div id="managementList" class="mt-4 flex flex-wrap gap-2">
@@ -133,7 +148,9 @@
         const currentLocalMeridiemSpan = document.getElementById('currentLocalMeridiem');
         const themeToggle = document.getElementById('themeToggle');
         const toggleIcon = document.getElementById('toggleIcon');
-
+        const timezoneSearchInput = document.getElementById('timezoneSearchInput'); 
+        const bulkAddTimezoneBtn = document.getElementById('bulkAddTimezoneBtn'); // New button reference
+        const bulkMessageDiv = document.getElementById('bulkMessage');
 
         // --- Utility Functions ---
 
@@ -301,9 +318,61 @@
         }
 
         // --- Timezone Management Functions ---
+        
+        /**
+         * Displays a temporary message in the bulk add area.
+         * @param {string} message The message to display.
+         * @param {string} colorClass Tailwind text color class.
+         */
+        function displayBulkMessage(message, colorClass = 'text-green-500') {
+            bulkMessageDiv.textContent = message;
+            bulkMessageDiv.className = `text-sm italic font-semibold mb-2 transition-opacity duration-300 ${colorClass}`;
+            setTimeout(() => {
+                bulkMessageDiv.textContent = '';
+                bulkMessageDiv.className = 'text-sm italic text-green-500 mb-2'; // Reset
+            }, 3000);
+        }
 
         /**
-         * Populates the dropdown with available timezones, grouped by continent.
+         * Adds all timezones matching the search input that are not already tracked.
+         */
+        function bulkAddTimezones() {
+            const query = timezoneSearchInput.value.trim();
+            if (query.length < 2) {
+                displayBulkMessage("Please enter at least 2 characters to search.", "text-yellow-500");
+                return;
+            }
+
+            const lowerQuery = query.toLowerCase();
+            const zonesToAdd = allTimezones.filter(zone => {
+                const isTracked = currentZones.includes(zone);
+                // Check if the IANA path contains the query (e.g., 'America/Toronto' for 'Canada')
+                // Check if the formatted name contains the query (e.g., 'New York' for 'New York')
+                const matchesQuery = zone.toLowerCase().includes(lowerQuery) || 
+                                     formatZoneName(zone).toLowerCase().includes(lowerQuery);
+                
+                return matchesQuery && !isTracked;
+            });
+
+            if (zonesToAdd.length === 0) {
+                displayBulkMessage(`No new timezones found matching "${query}".`, "text-yellow-500");
+                return;
+            }
+
+            // Append new zones
+            currentZones.push(...zonesToAdd);
+            saveTimezones();
+            
+            displayBulkMessage(`Successfully added ${zonesToAdd.length} timezones for "${query}"!`);
+            timezoneSearchInput.value = ''; // Clear search input
+            initializeApp(); // Re-initialize to update all views
+        }
+
+
+        /**
+         * Populates the dropdown with all available timezones, grouped by continent.
+         * The search functionality for this single select has been removed to simplify the UI
+         * and defer search/filter to the new Bulk Add feature.
          */
         function populateTimezoneSelect() {
             // Filter out timezones already in use
@@ -439,7 +508,20 @@
             localTimeInput.addEventListener('input', updateTimeConverter);
             
             // Set up timezone management
-            populateTimezoneSelect();
+            populateTimezoneSelect(); 
+            
+            // Add Bulk Add listener
+            bulkAddTimezoneBtn.addEventListener('click', bulkAddTimezones);
+            // Allow Enter key to trigger Bulk Add
+            timezoneSearchInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault(); // Prevent form submission if input was in a form
+                    bulkAddTimezones();
+                }
+            });
+
+            // The single-select dropdown no longer needs a continuous input listener.
+            
             renderManagementList();
             addTimezoneBtn.addEventListener('click', addTimezone);
         }
